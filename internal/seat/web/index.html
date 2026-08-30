@@ -127,6 +127,17 @@
   .seat.selected{border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,0.9), 0 10px 26px rgba(0,0,0,0.4); transform:translateY(-3px) scale(1.04);}
   .seat .fav{position:absolute; top:-7px; right:-7px; width:22px;height:22px;border-radius:50%;background:rgba(255,210,127,0.9); color:#3a2c12; font-size:11px; font-weight:700; display:none; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,0.3);}
   .seat.single .fav{display:flex;}
+  .seat.fixed-pair{border-color:rgba(255,210,127,0.85); box-shadow:0 0 0 1px rgba(255,210,127,0.4) inset;}
+  .seat.fixed-pair .fav{background:rgba(255,210,127,0.95);}
+  .seat.fixed-pair .fav::before{content:""; display:none;}
+  .podium-area{display:flex; justify-content:flex-start; padding:4px 12px 8px 12px;}
+  .podium-seat{
+    min-width:120px; min-height:56px; border-radius:14px; padding:8px 14px; text-align:center;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    border:1px solid rgba(255,210,127,0.8); background:linear-gradient(135deg,rgba(255,210,127,0.28),rgba(255,150,120,0.22));
+  }
+  .podium-seat .nm{font-size:14px; font-weight:700; color:#ffe9bd;}
+  .podium-seat .sub{font-size:10.5px; color:rgba(255,233,189,0.75);}
   .rowlabel{font-size:10.5px; color:rgba(255,255,255,0.35); text-align:center;}
   .front-note{font-size:11px; color:var(--ink-dim); text-align:center; margin-top:4px;}
   .legend{display:flex; gap:14px; align-items:center; font-size:12px; color:var(--ink-dim); flex-wrap:wrap;}
@@ -197,6 +208,23 @@
       </div>
     </div>
 
+    <div class="collapse">
+      <div class="sec-title">固定座位（班主任要求）</div>
+      <div style="margin-top:4px;">
+        <label>讲台旁单座（单人）</label>
+        <input type="text" id="fixPodium" value="syt" placeholder="学生姓名">
+      </div>
+      <div style="margin-top:8px;">
+        <label>固定同桌（成对，逗号分隔）</label>
+        <input type="text" id="fixPairs" value="ytx,xyc" placeholder="ytx,xyc">
+      </div>
+      <div style="margin-top:8px;">
+        <label>单人单座（逗号分隔）</label>
+        <input type="text" id="fixAlone" value="zqh" placeholder="zqh">
+      </div>
+      <div class="tip" style="margin-top:6px;">讲台旁学生坐在讲台侧单座；固定同桌必须相邻；单人单座同桌位留空。</div>
+    </div>
+
     <div class="btn-row">
       <button class="btn primary" id="btnArrange">✨ 生成排位</button>
       <button class="btn" id="btnClear">清空</button>
@@ -239,8 +267,9 @@
     </div>
     <div class="grid-wrap glass">
       <div class="board no-print"><div class="board-tag">🏫 讲 台 / 黑 板（前 排）</div></div>
+      <div id="podiumArea" class="podium-area no-print"></div>
       <div class="grid" id="grid"></div>
-      <div class="front-note">中间 4 列 × 6 行 · 旁边 4 列 × 5 行 · 女生两列（最后一排单人）· 其余 6 列男生</div>
+      <div class="front-note">中间 4 列 × 6 行 · 旁边 4 列 × 5 行 · 两列一组 · 女生两列（最后一排单人）· 其余 6 列男生</div>
     </div>
   </main>
 </div>
@@ -270,13 +299,22 @@ function render(){
   const rows = layout.rows, cols = layout.cols;
   grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
   grid.innerHTML = '';
-  // 行标签
-  for(let r=0;r<rows;r++){
-    const tag = document.createElement('div');
-    tag.className = 'rowlabel';
-    tag.style.gridRow = r*2+1;
-    tag.style.gridColumn = cols+1;
-    // 使用单独布局
+  // 讲台旁单座
+  const pa = $('podiumArea');
+  if(pa){
+    pa.innerHTML = '';
+    if(current && current.podium && current.podium.length){
+      for(const pc of current.podium){
+        if(pc.student){
+          const pe = document.createElement('div');
+          pe.className = 'podium-seat glass';
+          const nm = document.createElement('div'); nm.className='nm'; nm.textContent = pc.student.name;
+          const sub = document.createElement('div'); sub.className='sub'; sub.textContent = '讲台旁 · 单人单座';
+          pe.append(nm, sub);
+          pa.appendChild(pe);
+        }
+      }
+    }
   }
   for(let r=0;r<rows;r++){
     for(let c=0;c<cols;c++){
@@ -288,7 +326,10 @@ function render(){
         const isG = st.gender === '女';
         el.classList.add(isG?'girl':'boy');
         if(layout.middle_cols && layout.middle_cols.includes(c)) el.classList.add('middle');
-        if(st.single_desk){ el.classList.add('single'); }
+        // 固定标记：同桌/单人
+        const fx = fixedInfo(st.name);
+        if(st.single_desk || fx.alone){ el.classList.add('single'); }
+        if(fx.pair){ el.classList.add('fixed-pair'); }
         const nm = document.createElement('div');
         nm.className = 'nm'; nm.textContent = st.name;
         const sub = document.createElement('div');
@@ -299,7 +340,8 @@ function render(){
         if(st.height) info.push(st.height+'cm');
         sub.textContent = info.join(' · ');
         const fav = document.createElement('div');
-        fav.className = 'fav'; fav.textContent = '单';
+        fav.className = 'fav'; fav.textContent = fx.pair ? '同' : '单';
+        if(!st.single_desk && !fx.alone && !fx.pair) fav.style.display='none';
         el.append(nm, sub, fav);
         // 期望同桌 top3 提示
         if(st.seatmate_pref && st.seatmate_pref.length){
@@ -331,6 +373,14 @@ function render(){
   if(current && current.score != null) $('scoreBox').textContent = '优化评分：' + current.score.toFixed(1);
 }
 
+function fixedInfo(name){
+  const f = (layout && layout.fixed) || {};
+  return {
+    pair: (f.fixed_pairs||[]).some(p=>p.includes(name)),
+    alone: (f.alone||[]).includes(name)
+  };
+}
+
 function cellAt(r,c){
   if(!current) return null;
   for(const cell of current.grid){
@@ -359,12 +409,19 @@ async function api(path, body, method='POST'){
 }
 
 async function arrange(){
+  const layout2 = JSON.parse(JSON.stringify(layout));
+  layout2.fixed = {
+    podium_seat: $('fixPodium').value.trim(),
+    fixed_pairs: $('fixPairs').value.split(/[,，]/).map(s=>s.trim()).filter(s=>s).length>=2
+      ? [ $('fixPairs').value.split(/[,，]/).map(s=>s.trim()).filter(s=>s).slice(0,2) ] : [],
+    alone: $('fixAlone').value.split(/[,，]/).map(s=>s.trim()).filter(s=>s)
+  };
   const body = {
     randomize: $('randomize').checked,
     use_height: $('useHeight').checked,
     use_pref: $('usePref').checked,
     iterations: parseInt($('iterations').value)||4000,
-    layout
+    layout: layout2
   };
   const d = await api('/api/arrange', body);
   if(d.ok){ current = d.room; render(); toast('已生成排位 ✓'); }
